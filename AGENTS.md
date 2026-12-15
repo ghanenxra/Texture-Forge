@@ -11,4 +11,4 @@ Whenever any modification is made in this codebase, complete `.claude/skills/git
 5. Include pushed commit SHA(s), build output, and test results in the milestone report.
 
 ## 2. Engineering Rules
-- Follow [`CLAUDE.md`](CLAUDE.md) for strict module layering, D3D12 barrier/fence invariants, HLSL SM 6.6 cbuffer alignment, and performance/quality bars.
+- Follow [`CLAUDE.md`](CLAUDE.md) for strict module layering, zero high-level language runtimes (`C++20` + `HLSL SM 6.6` + `Win32` + `D3D12` only), D3D12 barrier/fence invariants, HLSL SM 6.6 cbuffer alignment, and performance/quality bars.

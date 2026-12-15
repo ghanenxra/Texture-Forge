@@ -14,4 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Headless Catch2 unit & D3D12 WARP tests (`tests/test_core.cpp`, `tests/test_rhi_m0.cpp`).
 - GitHub Actions Windows CI workflow (`.github/workflows/build.yml`), `tools/build.ps1`, architecture/shader/perf/test-parity docs, ADR-0001, and `.claude/skills/github-sync/SKILL.md`.
 
+### Changed
+- Replaced `std::function` (`<functional>`) callbacks in `platform::Win32Window` and `rhi::D3D12Context` with zero-allocation function pointers/templates, and codified the strict native low-level (`C++20`/`HLSL`/`Win32`/`D3D12`) rule in `CLAUDE.md` and `AGENTS.md`.
+- Updated `.github/workflows/build.yml` to fetch missing vcpkg baseline commits on shallow runner images and use `actions/cache@v4` file binary caching without Node/JavaScript `github-script`.
+
 *(Note: Previous Python 3.12 + PySide6 + ModernGL implementation `v1.0.0`–`v1.2.0` is preserved on branch `legacy-python` and tags `v1.0.0`–`v1.2.0`.)*

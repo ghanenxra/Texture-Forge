@@ -10,38 +10,59 @@ jobs:
   windows-x64:
     runs-on: windows-latest
     env:
-      VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+      VCPKG_BINARY_SOURCES: "clear;files,${{ runner.temp }}\\vcpkg-cache,readwrite"
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Export GitHub Actions cache env for vcpkg
-        uses: actions/github-script@v7
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v4
         with:
-          script: |
-            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
-            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+          path: ${{ runner.temp }}\vcpkg-cache
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-
 
       - name: Setup MSVC x64 Developer Environment
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
 
-      - name: Install Ninja & CMake
+      - name: Verify CMake, Ninja, and DXC
+        shell: pwsh
         run: |
           cmake --version
           ninja --version
+          dxc --version
 
       - name: Bootstrap vcpkg
         shell: pwsh
         run: |
-          if (-not (Test-Path "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe")) {
-            git clone https://github.com/microsoft/vcpkg.git C:\vcpkg
-            C:\vcpkg\bootstrap-vcpkg.bat -disableMetrics
-            echo "VCPKG_ROOT=C:\vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Append
-          } else {
-            echo "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $vcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
+          if (-not $vcpkgRoot -or -not (Test-Path "$vcpkgRoot\vcpkg.exe")) {
+            $vcpkgRoot = "C:\vcpkg"
+            if (-not (Test-Path "$vcpkgRoot\vcpkg.exe")) {
+              git clone https://github.com/microsoft/vcpkg.git $vcpkgRoot
+              & "$vcpkgRoot\bootstrap-vcpkg.bat" -disableMetrics
+            }
           }
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          git -C $vcpkgRoot cat-file -e "$baseline^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "Fetching vcpkg history for baseline $baseline..."
+            $isShallow = (git -C $vcpkgRoot rev-parse --is-shallow-repository).Trim()
+            if ($isShallow -eq 'true') {
+              git -C $vcpkgRoot fetch --unshallow origin
+            } else {
+              git -C $vcpkgRoot fetch origin
+            }
+            git -C $vcpkgRoot cat-file -e "$baseline^{commit}" 2>$null
+            if ($LASTEXITCODE -ne 0) {
+              git -C $vcpkgRoot fetch origin $baseline
+            }
+          }
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\vcpkg-cache" | Out-Null
+          echo "VCPKG_ROOT=$vcpkgRoot" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Configure (windows-tests)
         shell: pwsh

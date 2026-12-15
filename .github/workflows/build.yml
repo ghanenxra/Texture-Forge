@@ -13,6 +13,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check Pure C17 Policy (No C++ outside third_party/)
+        shell: pwsh
+        run: ./tools/check-no-cpp.ps1
+
       - name: Restore vcpkg binary cache
         uses: actions/cache@v4
         with:
@@ -26,12 +30,20 @@ jobs:
         with:
           arch: x64
 
-      - name: Verify CMake, Ninja, and DXC
+      - name: Verify CMake, Ninja, DXC, clang-cl, and clang-format
         shell: pwsh
         run: |
           cmake --version
           ninja --version
           dxc --version
+          clang-cl --version
+          clang-format --version
+
+      - name: Check clang-format across first-party sources
+        shell: pwsh
+        run: |
+          $fmtFiles = Get-ChildItem -Path "src", "tools", "tests", "shaders" -Recurse -File -Include *.c,*.h,*.hlsl,*.hlsli | Select-Object -ExpandProperty FullName
+          clang-format --dry-run --Werror $fmtFiles
 
       - name: Bootstrap vcpkg
         shell: pwsh
@@ -64,28 +76,50 @@ jobs:
           "VCPKG_ROOT=$vcpkgRoot" | Out-File -FilePath $env:GITHUB_ENV -Append
           "VCPKG_BINARY_SOURCES=clear;files,$cacheDir,readwrite" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: Configure (windows-tests)
+      - name: MSVC Debug + /analyze + Headless WARP Tests
         shell: pwsh
-        run: cmake --preset windows-tests
+        run: |
+          cmake --preset windows-debug -DTF_ENABLE_ANALYZE=ON
+          cmake --build --preset windows-debug
+          ctest --preset windows-debug --output-on-failure
 
-      - name: Build (windows-tests)
+      - name: MSVC ASan Tests
         shell: pwsh
-        run: cmake --build --preset windows-tests
+        run: |
+          cmake --preset windows-asan
+          cmake --build --preset windows-asan
+          ctest --preset windows-asan --output-on-failure
 
-      - name: Run Headless D3D12 WARP Tests
+      - name: Clang-cl C17 + UBSan Portability Tests
         shell: pwsh
-        run: ctest --preset windows-tests --output-on-failure
+        run: |
+          cmake --preset windows-clangcl -DTF_ENABLE_UBSAN=ON
+          cmake --build --preset windows-clangcl
+          ctest --preset windows-clangcl --output-on-failure
 
-      - name: Configure & Build Release Artifact
+      - name: libFuzzer + UBSan Smoke Run (core/str/mem/hash)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "build\fuzz" | Out-Null
+          clang-cl /std:c17 /TC /MD -Wall -Wextra -Werror -Wno-missing-braces -fsanitize=fuzzer,undefined `
+            -DUNICODE -D_UNICODE -I"src" -I"shaders/shared" `
+            tests/fuzz_cli_str.c src/core/*.c `
+            /Fe:"build\fuzz\tf_fuzz_smoke.exe" /link kernel32.lib
+          .\build\fuzz\tf_fuzz_smoke.exe -max_total_time=10
+
+      - name: MSVC Release Static Build & Package
         shell: pwsh
         run: |
           cmake --preset windows-release
           cmake --build --preset windows-release
+          Push-Location build/windows-release
+          cpack -C Release
+          Pop-Location
 
-      - name: Upload Release Executable & Compiled Shaders
+      - name: Upload Release Executable & ZIP Package
         uses: actions/upload-artifact@v4
         with:
-          name: TextureForge-win64
+          name: TextureForge-win64-c17
           path: |
             build/windows-release/TextureForge.exe
-            build/windows-release/shaders/*.cso
+            build/windows-release/TextureForge-*.zip

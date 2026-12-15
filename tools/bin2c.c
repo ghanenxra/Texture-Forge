@@ -1,0 +1,225 @@
+#include <ctype.h>
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct bin2c_entry {
+    char name[128];
+    const char* path;
+    char ident[128];
+    size_t size;
+} bin2c_entry;
+
+static void make_c_ident(const char* name, char* out, size_t out_cap) {
+    if (!out || out_cap == 0u) {
+        return;
+    }
+    const size_t len = strlen(name);
+    size_t i = 0;
+    for (size_t j = 0; j < len && i + 1u < out_cap; ++j) {
+        const unsigned char ch = (unsigned char)name[j];
+        if (isalnum(ch) || ch == '_') {
+            out[i++] = (char)tolower(ch);
+        } else {
+            out[i++] = '_';
+        }
+    }
+    out[i] = '\0';
+}
+
+static int read_entire_file(const char* path, uint8_t** out_buf, size_t* out_size) {
+    FILE* fp = NULL;
+    if (fopen_s(&fp, path, "rb") != 0 || !fp) {
+        (void)fprintf(stderr, "bin2c: failed to open '%s'\n", path);
+        return 0;
+    }
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        (void)fclose(fp);
+        return 0;
+    }
+    const long pos = ftell(fp);
+    if (pos < 0) {
+        (void)fclose(fp);
+        return 0;
+    }
+    if (fseek(fp, 0, SEEK_SET) != 0) {
+        (void)fclose(fp);
+        return 0;
+    }
+
+    const size_t sz = (size_t)pos;
+    uint8_t* buf = (uint8_t*)malloc(sz > 0 ? sz : 1u);
+    if (!buf) {
+        (void)fclose(fp);
+        return 0;
+    }
+    if (sz > 0 && fread(buf, 1u, sz, fp) != sz) {
+        free(buf);
+        (void)fclose(fp);
+        (void)fprintf(stderr, "bin2c: failed reading '%s'\n", path);
+        return 0;
+    }
+    (void)fclose(fp);
+    *out_buf = buf;
+    *out_size = sz;
+    return 1;
+}
+
+static void print_usage(void) {
+    (void)fprintf(stderr, "Usage: tf_bin2c --hdr <out.h> --src <out.c> [--entry name=path ...]\n");
+}
+
+#define TF_BIN2C_MAX_ENTRIES 256u
+
+static bin2c_entry g_entries[TF_BIN2C_MAX_ENTRIES];
+
+int main(int argc, char** argv) {
+    const char* hdr_path = NULL;
+    const char* src_path = NULL;
+
+    if (argc <= 0) {
+        return 1;
+    }
+
+    memset(g_entries, 0, sizeof(g_entries));
+    bin2c_entry* entries = g_entries;
+    size_t entry_count = 0;
+    int rc = 1;
+    FILE* f_hdr = NULL;
+    FILE* f_src = NULL;
+
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "--hdr") == 0 && i + 1 < argc) {
+            hdr_path = argv[++i];
+        } else if (strcmp(argv[i], "--src") == 0 && i + 1 < argc) {
+            src_path = argv[++i];
+        } else if (strcmp(argv[i], "--entry") == 0 && i + 1 < argc) {
+            if (entry_count >= TF_BIN2C_MAX_ENTRIES) {
+                (void)fprintf(stderr, "bin2c: too many shaders (max %u)\n", TF_BIN2C_MAX_ENTRIES);
+                goto cleanup;
+            }
+            const char* spec = argv[++i];
+            const char* eq = strchr(spec, '=');
+            if (!eq || eq == spec || eq[1] == '\0') {
+                (void)fprintf(stderr, "bin2c: invalid --entry '%s' (expected name=path)\n", spec);
+                goto cleanup;
+            }
+            const size_t nlen = (size_t)(eq - spec);
+            if (nlen >= sizeof(entries[entry_count].name)) {
+                (void)fprintf(stderr, "bin2c: shader name too long\n");
+                goto cleanup;
+            }
+            memcpy(entries[entry_count].name, spec, nlen);
+            entries[entry_count].name[nlen] = '\0';
+            entries[entry_count].path = eq + 1;
+            make_c_ident(entries[entry_count].name, entries[entry_count].ident,
+                         sizeof(entries[entry_count].ident));
+            ++entry_count;
+        } else {
+            print_usage();
+            goto cleanup;
+        }
+    }
+
+    if (!hdr_path || !src_path) {
+        print_usage();
+        goto cleanup;
+    }
+
+    if (fopen_s(&f_hdr, hdr_path, "wb") != 0 || !f_hdr) {
+        (void)fprintf(stderr, "bin2c: cannot write '%s'\n", hdr_path);
+        goto cleanup;
+    }
+    if (fopen_s(&f_src, src_path, "wb") != 0 || !f_src) {
+        (void)fprintf(stderr, "bin2c: cannot write '%s'\n", src_path);
+        goto cleanup;
+    }
+
+    (void)fprintf(f_hdr, "#ifndef TF_EMBEDDED_SHADERS_H\n"
+                         "#define TF_EMBEDDED_SHADERS_H\n\n"
+                         "#include <stddef.h>\n"
+                         "#include <stdint.h>\n\n"
+                         "typedef struct tf_embedded_shader {\n"
+                         "    const char* name;\n"
+                         "    const uint8_t* data;\n"
+                         "    size_t size;\n"
+                         "} tf_embedded_shader;\n\n"
+                         "const tf_embedded_shader* tf_shader_registry_find(const char* name);\n"
+                         "const tf_embedded_shader* tf_shader_registry_all(size_t* out_count);\n\n"
+                         "#endif /* TF_EMBEDDED_SHADERS_H */\n");
+
+    (void)fprintf(f_src, "/* Auto-generated by tools/bin2c.c. Do not edit by hand. */\n"
+                         "#include \"tf_embedded_shaders.h\"\n"
+                         "#include <string.h>\n\n");
+
+    for (size_t i = 0; i < entry_count; ++i) {
+        uint8_t* data = NULL;
+        size_t sz = 0;
+        if (!read_entire_file(entries[i].path, &data, &sz)) {
+            goto cleanup;
+        }
+        entries[i].size = sz;
+
+        (void)fprintf(f_src, "static const uint8_t k_shader_%s_bytes[%zu] = {", entries[i].ident,
+                      sz > 0 ? sz : 1u);
+        if (sz == 0) {
+            (void)fprintf(f_src, " 0x00u ");
+        } else {
+            for (size_t b = 0; b < sz; ++b) {
+                if (b % 16u == 0u) {
+                    (void)fprintf(f_src, "\n   ");
+                }
+                (void)fprintf(f_src, " 0x%02Xu%s", (unsigned int)data[b], (b + 1u < sz) ? "," : "");
+            }
+            (void)fprintf(f_src, "\n");
+        }
+        (void)fprintf(f_src, "};\n\n");
+        free(data);
+    }
+
+    (void)fprintf(f_src, "static const tf_embedded_shader k_shader_registry[%zu] = {\n",
+                  entry_count > 0 ? entry_count : 1u);
+    if (entry_count == 0) {
+        (void)fprintf(f_src, "    { NULL, NULL, 0u }\n");
+    } else {
+        for (size_t i = 0; i < entry_count; ++i) {
+            (void)fprintf(f_src, "    { \"%s\", k_shader_%s_bytes, %zuu }%s\n", entries[i].name,
+                          entries[i].ident, entries[i].size, (i + 1u < entry_count) ? "," : "");
+        }
+    }
+    (void)fprintf(
+        f_src,
+        "};\n\n"
+        "const tf_embedded_shader* tf_shader_registry_find(const char* name) {\n"
+        "    if (!name) {\n"
+        "        return NULL;\n"
+        "    }\n"
+        "    const size_t count = %zuu;\n"
+        "    for (size_t i = 0u; i < count; ++i) {\n"
+        "        if (k_shader_registry[i].name && strcmp(k_shader_registry[i].name, name) == 0) {\n"
+        "            return &k_shader_registry[i];\n"
+        "        }\n"
+        "    }\n"
+        "    return NULL;\n"
+        "}\n\n"
+        "const tf_embedded_shader* tf_shader_registry_all(size_t* out_count) {\n"
+        "    if (out_count) {\n"
+        "        *out_count = %zuu;\n"
+        "    }\n"
+        "    return k_shader_registry;\n"
+        "}\n",
+        entry_count, entry_count);
+
+    rc = 0;
+
+cleanup:
+    if (f_hdr) {
+        (void)fclose(f_hdr);
+    }
+    if (f_src) {
+        (void)fclose(f_src);
+    }
+    return rc;
+}

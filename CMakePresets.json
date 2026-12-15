@@ -11,24 +11,15 @@
       "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
-      "architecture": {
-        "value": "x64",
-        "strategy": "external"
-      },
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
         "VCPKG_TARGET_TRIPLET": "x64-windows-static",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
-      },
-      "condition": {
-        "type": "equals",
-        "lhs": "${hostSystemName}",
-        "rhs": "Windows"
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded$<$<CONFIG:Debug>:Debug>"
       }
     },
     {
       "name": "windows-debug",
-      "displayName": "Windows x64 Debug (DX12 Debug Layer)",
+      "displayName": "Windows x64 Debug (MSVC C17 + D3D12 Debug)",
       "inherits": "windows-base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -37,7 +28,7 @@
     },
     {
       "name": "windows-release",
-      "displayName": "Windows x64 Release (LTCG + Static CRT)",
+      "displayName": "Windows x64 Release (MSVC C17 Static LTCG)",
       "inherits": "windows-base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
@@ -55,17 +46,28 @@
     },
     {
       "name": "windows-asan",
-      "displayName": "Windows x64 ASan (CPU + WARP)",
+      "displayName": "Windows x64 ASan (MSVC C17 + AddressSanitizer)",
       "inherits": "windows-base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "TF_ENABLE_ASAN": "ON",
+        "TF_BUILD_TESTS": "ON",
+        "TF_ENABLE_ASAN": "ON"
+      }
+    },
+    {
+      "name": "windows-clangcl",
+      "displayName": "Windows x64 Clang-cl (C17 + UBSan Option)",
+      "inherits": "windows-base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-cl",
+        "CMAKE_CXX_COMPILER": "clang-cl",
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "TF_BUILD_TESTS": "ON"
       }
     },
     {
       "name": "windows-tests",
-      "displayName": "Windows x64 Headless WARP Test Suite",
+      "displayName": "Windows x64 Headless D3D12 WARP Tests",
       "inherits": "windows-base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
@@ -78,17 +80,28 @@
     { "name": "windows-release", "configurePreset": "windows-release" },
     { "name": "windows-relwithdebinfo", "configurePreset": "windows-relwithdebinfo" },
     { "name": "windows-asan", "configurePreset": "windows-asan" },
+    { "name": "windows-clangcl", "configurePreset": "windows-clangcl" },
     { "name": "windows-tests", "configurePreset": "windows-tests" }
   ],
   "testPresets": [
     {
-      "name": "windows-tests",
-      "configurePreset": "windows-tests",
+      "name": "windows-debug",
+      "configurePreset": "windows-debug",
       "output": { "outputOnFailure": true }
     },
     {
-      "name": "windows-debug",
-      "configurePreset": "windows-debug",
+      "name": "windows-asan",
+      "configurePreset": "windows-asan",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "windows-clangcl",
+      "configurePreset": "windows-clangcl",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "windows-tests",
+      "configurePreset": "windows-tests",
       "output": { "outputOnFailure": true }
     }
   ]

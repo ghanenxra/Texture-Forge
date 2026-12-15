@@ -1,17 +1,26 @@
-# TextureForge Architecture
+# TextureForge C17 Architecture
 
-## Strict Layering Contract
+## Strict Layering DAG
+Lower layers must never `#include` headers from higher layers:
 
-Lower layers never `#include` headers from higher layers:
+```
+  app (main.c, tf_app.c)
+   ├── ui (tf_ui.c -> cimgui C API + tf_cimgui_dx12.h)
+   ├── gfx (tf_graph.c — M2 graph & transient pooling)
+   ├── scene (tf_scene.c — M5 PBR sphere/glTF/OBJ + IBL)
+   ├── io (tf_io.c — M6 stb/lodepng/DDS export)
+   └── gpu (tf_clear_pass.c -> embedded bin2c DXIL passes)
+        └── rhi (c_abi.h, rhi_helpers.h, dxc_c_abi.h, tf_dxc_reflect.c, tf_rhi_dx12.c)
+             ├── platform (tf_window.c + WM_POINTER + DPI v2, tf_timer.c)
+             └── core (tf_result, tf_mem, tf_str, tf_assert, tf_log, tf_hash, tf_file, tf_job, tf_math)
+                  └── shaders/shared (tf_abi.h, hash_noise.h, m0_clear_abi.h)
+```
 
-1. **`core`** (`src/core/`): Zero platform/D3D12 dependencies. Provides `Result<T, E>`, `spdlog`-backed logging, assertion macros, deterministic integer hashing (matching `shaders/common.hlsli`), and upcoming arena/ring/job primitives (M1+).
-2. **`platform`** (`src/platform/`): Win32 window creation, DPI awareness v2 manifest, high-resolution `QueryPerformanceCounter` timer, `WM_POINTER` pen/mouse routing. Depends only on `core` + Win32.
-3. **`rhi`** (`src/rhi/`): Direct3D 12 abstraction — DXGI factory, adapter selection (`--warp` / `--adapter`), debug layer & DXGI live-object reporting, 3-frame swapchain ring, CPU/shader-visible descriptor heaps, fences, resource tracking (M1), PSO cache (M1), and GPU timestamp queries (M1).
-4. **`gpu`** (`src/gpu/`): Compute & graphics passes built strictly on `rhi` (`m0_clear` in M0; Albedo/Height/Blur/Sharpen/Normal/AO/Procedural/Packer in M2–M4). Every pass mirrors its constant buffer in C++ with `static_assert(sizeof/offsetof)`.
-5. **`gfx` / `scene` / `io`** (`src/gfx/`, `src/scene/`, `src/io/`): Texture graph evaluation + tile cache (M2/M7), 3D PBR mesh + IBL scene (M5), and DirectXTex async import/export (M6).
-6. **`ui`** (`src/ui/`): Dear ImGui docking workstation panels (`Win32` + `DX12` backends).
-7. **`app`** (`src/app/`): Application lifecycle, CLI parsing, document/undo model (M7), and main loop.
+## Shader Compilation & Embedding Pipeline
+1. `dxc.exe -T cs_6_6 -E main -Zpr` compiles each `shaders/*.hlsl` offline to DXIL `.cso` with Ninja `.d` depfile tracking on `shaders/shared/*.h`.
+2. `tools/bin2c.c` (`tf_bin2c`) packages every `.cso` into `tf_embedded_shaders.h/.c` linked statically into `TextureForge.exe` (`tf_shader_registry_find`).
+3. Release binaries carry zero external shader files or runtime DLL dependencies beyond standard Windows OS / D3D12 DLLs.
 
-## Thread & Synchronization Model (M0 Baseline)
-- **Main / UI Thread**: Owns Win32 message pump, ImGui context, swapchain presentation, and command recording for up to 3 in-flight frames (`kFramesInFlight = 3`), synchronized via monotonically increasing `ID3D12Fence` values.
-- **Worker Threads (M6+)**: Dedicated job system workers execute async DirectXTex image encoding and file IO without stalling the UI/render frame ring.
+## Concurrency & Ownership Model
+- **Main / UI Thread**: Pumps Win32 + `WM_POINTER` events, executes `cimgui` frame, drives swapchain present with a 3-frame fence ring (`TF_RHI_FRAMES_IN_FLIGHT = 3`).
+- **Worker Pool (`tf_job_sys`)**: Fixed array of up to 64 `CreateThread` workers consuming from a cacheline-padded bounded Vyukov MPMC `stdatomic` ring queue (`SRWLOCK` + `CONDITION_VARIABLE` wakeup). Job callers own `user_data` through `tf_job_wait(sys, counter)`.

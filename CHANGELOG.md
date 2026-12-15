@@ -1,21 +1,16 @@
 # Changelog
 
-All notable changes to **TextureForge** (C++20 / DirectX 12 / HLSL 6.6) will be documented in this file.
+All notable changes to **TextureForge** (Pure C17 / Direct3D 12 / HLSL 6.6) will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Added (M0 — Scaffold, Build System & ImGui DX12 Clear-Screen)
-- CMake (`>= 3.28`) + Ninja + `CMakePresets.json` (`windows-debug`, `windows-release`, `windows-relwithdebinfo`, `windows-asan`, `windows-tests`) and `vcpkg.json` manifest (`directx-headers`, `directxtex`, `imgui`, `catch2`, `nlohmann-json`, `spdlog`).
-- Offline HLSL SM 6.6 DXC compiler integration (`cmake/DxcShaders.cmake`) with depfile tracking and starter `shaders/common.hlsli` + `shaders/m0_clear.hlsl`.
-- Layered C++20 runtime (`core`, `platform`, `rhi`, `gpu`, `gfx`, `scene`, `io`, `ui`, `app`) with `core::Result<T>`, DPI-aware v2 Win32 window + `WM_POINTER` scaffolding, D3D12 3-frame swapchain ring + fence retirement + WARP (`--warp`) + debug layer diagnostics + DXGI live-object reporting, and Dear ImGui docking clear-screen host.
-- Headless Catch2 unit & D3D12 WARP tests (`tests/test_core.cpp`, `tests/test_rhi_m0.cpp`).
-- GitHub Actions Windows CI workflow (`.github/workflows/build.yml`), `tools/build.ps1`, architecture/shader/perf/test-parity docs, ADR-0001, and `.claude/skills/github-sync/SKILL.md`.
-
-### Changed
-- Replaced `std::function` (`<functional>`) callbacks in `platform::Win32Window` and `rhi::D3D12Context` with zero-allocation function pointers/templates, and codified the strict native low-level (`C++20`/`HLSL`/`Win32`/`D3D12`) rule in `CLAUDE.md` and `AGENTS.md`.
-- Updated `.github/workflows/build.yml` to fetch missing vcpkg baseline commits on shallow runner images and use `actions/cache@v4` file binary caching without Node/JavaScript `github-script`.
-
-*(Note: Previous Python 3.12 + PySide6 + ModernGL implementation `v1.0.0`–`v1.2.0` is preserved on branch `legacy-python` and tags `v1.0.0`–`v1.2.0`.)*
+### Added (M0 — Pure C17 Rewrite, C/HLSL ABI, bin2c & `cimgui` DX12 Host)
+- **Strict Pure C17 Build & Policy**: Replaced earlier C++20 code on `main` (preserved on `origin/legacy-cpp20`) with ISO **C17** (`/std:c17 /TC /W4 /WX /sdl /analyze` + `clang-cl` preset & libFuzzer/UBSan CI smoke check) enforced by `tools/check-no-cpp.ps1`.
+- **Vendored `third_party/` Isolation**: Pinned `cimgui` (`docking_inter`) + `imgui` behind pure-C `tf_cimgui_dx12.h` inside `third_party/`, alongside pure-C `utest.h`, `stb`, `lodepng` (C89 `.c` mode), `cgltf`, `fast_obj`, and `cJSON`.
+- **Core Runtime (`src/core/`)**: `tf_result` (`TF_NODISCARD` + `goto cleanup`), checked overflow helpers (`tf_mul_overflow_sz` / `tf_add_overflow_sz`), tracked heap + linear/scratch `tf_arena` + fixed `tf_pool` + coalescing `tf_freelist` allocators with Debug leak reports, `tf_str` / `TF_ARRAY_DECLARE` / `TF_MAP_DECLARE`, Win32 `CreateThread` + `stdatomic.h` MPMC job queue (`tf_job`), and row-major SSE4.1 / runtime-CPUID AVX2 math (`tf_math`).
+- **Offline Shader Embedding & Reflection (`tools/bin2c.c`, `shaders/shared/`)**: Shared C/HLSL ABI headers (`tf_abi.h`, `hash_noise.h`, `m0_clear_abi.h`) compiled offline by `dxc.exe -T cs_6_6 -Zpr`, embedded into the static executable by `tools/bin2c.c`, and verified against DXIL bytecode via pure-C `IDxcUtils::CreateReflection` -> `ID3D12ShaderReflection`.
+- **D3D12 C COM RHI & UI (`src/rhi/`, `src/platform/`, `src/ui/`)**: `c_abi.h` struct-return wrappers, `rhi_helpers.h`, WARP (`--warp`) + debug layer + DXGI live-object reporting, 3-frame swapchain ring, PerMonitorV2 DPI + `WM_POINTER` pen history capture, and `cimgui` docking clear-screen host.
+- **Verification**: 10/10 `utest.h` unit + reflection + headless WARP compute round-trip tests pass under `windows-tests`, `windows-debug -Analyze`, and `windows-asan` with 0 leaks.

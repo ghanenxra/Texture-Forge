@@ -1,21 +1,21 @@
 ---
 name: github-sync
-description: "Mandatory TextureForge build, test, changelog/doc check, atomic commit, and push loop to origin on GitHub. Trigger after every change."
+description: "Mandatory TextureForge build, test, no-cpp check, changelog/doc check, atomic commit, and push loop to origin on GitHub. Trigger after every change."
 ---
 
-# GitHub Sync Skill (TextureForge C++20 / DX12)
+# GitHub Sync Skill (TextureForge Pure C17 / DX12)
 
 Run after EVERY meaningful change (shader, RHI, pass, UI, test, build, or doc edit):
 
-1. **Build & Test First (Never push broken code to `main`)**:
+1. **Build, Lint & Test First (Never push broken code to `main`)**:
    ```powershell
-   .\tools\build.ps1 -Preset windows-tests
+   powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Preset windows-tests -CheckFormat
    ```
-   Confirm zero compiler warnings (`/W4 /WX`), clean DXC shader compilation, and all Catch2 WARP tests passing.
+   Confirm `check-no-cpp` passes (0 C++ outside `third_party/`), `clang-format` passes, zero `/W4 /WX` warnings, clean DXC shader compilation + `bin2c` embed, and all `utest.h` WARP + reflection tests pass with 0 memory leaks.
 
 2. **Check Docs & Changelog**:
    - Update `CHANGELOG.md` (`[Unreleased]` or version section) for user-visible features/fixes.
-   - Update `docs/architecture.md`, `docs/shader-catalog.md`, `docs/perf-budgets.md`, or `docs/test-parity.md` if interfaces, shaders, budgets, or tests changed.
+   - Update `docs/architecture.md`, `docs/shader-catalog.md`, `docs/perf-budgets.md`, `docs/test-parity.md`, `docs/c-conventions.md`, or `docs/adr/*.md` if interfaces, shaders, budgets, or tests changed.
 
 3. **Inspect Working Tree**:
    ```powershell
@@ -32,6 +32,5 @@ Run after EVERY meaningful change (shader, RHI, pass, UI, test, build, or doc ed
    ```
 
 5. **Push to GitHub**:
-   - On a feature branch: `git push -u origin <branch>` (or merge fast-forward/squash to `main` once milestone build + tests are green).
    - On `main`: `git push origin main --follow-tags`.
    - If tests fail and you must checkpoint work, push ONLY to a `wip/...` branch and explicitly mark it broken.

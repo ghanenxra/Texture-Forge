@@ -34,10 +34,12 @@ TF_NODISCARD tf_result tf_file_read_all_w(const wchar_t* path, const tf_allocato
         goto cleanup;
     }
 
+#if SIZE_MAX < UINT64_MAX
     if ((uint64_t)li_size.QuadPart > (uint64_t)SIZE_MAX) {
         TF_SET_ERROR(res, TF_ERR_OVERFLOW, "File too large for address space");
         goto cleanup;
     }
+#endif
 
     const size_t total = (size_t)li_size.QuadPart;
     data = (uint8_t*)TF_ALLOC_ALIGNED(a, total > 0u ? total : 1u, 16u);

@@ -43,9 +43,6 @@ function(tf_apply_c17_options target_name)
             /TC
             /W4
             /WX
-            -Wall
-            -Wextra
-            -Werror
             -Wno-unused-command-line-argument
             -Wno-language-extension-token
             -Wno-nonportable-include-path

@@ -10,10 +10,10 @@
 
 #include <array>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 
 namespace tf::rhi {
 
@@ -59,9 +59,22 @@ public:
     [[nodiscard]] core::Result<void> end_frame_and_present(bool vsync = true);
     [[nodiscard]] core::Result<void> resize_swapchain(std::uint32_t width, std::uint32_t height);
 
-    // Execute a single-shot command list synchronously (used in headless tests & M0 setup).
-    [[nodiscard]] core::Result<void> execute_immediate(
-        const std::function<void(ID3D12GraphicsCommandList*)>& record_fn);
+    using ImmediateRecordFn = void (*)(ID3D12GraphicsCommandList* cmd, void* user_data);
+
+    // Execute a single-shot command list synchronously with zero heap allocation.
+    [[nodiscard]] core::Result<void> execute_immediate_raw(
+        ImmediateRecordFn record_fn,
+        void* user_data);
+
+    template <typename Fn>
+    [[nodiscard]] core::Result<void> execute_immediate(Fn&& record_fn) {
+        auto* fn_ptr = &record_fn;
+        return execute_immediate_raw(
+            [](ID3D12GraphicsCommandList* cmd, void* ctx) {
+                (*static_cast<std::remove_reference_t<Fn>*>(ctx))(cmd);
+            },
+            fn_ptr);
+    }
 
     void wait_idle();
 

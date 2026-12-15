@@ -5,7 +5,6 @@
 #include <Windows.h>
 
 #include <cstdint>
-#include <functional>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -30,7 +29,7 @@ struct WindowDesc {
 
 class Win32Window {
 public:
-    using WndProcHook = std::function<bool(HWND, UINT, WPARAM, LPARAM)>;
+    using WndProcHookFn = bool (*)(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, void* user_data);
 
     ~Win32Window();
     Win32Window(const Win32Window&) = delete;
@@ -41,7 +40,10 @@ public:
     [[nodiscard]] static core::Result<Win32Window> create(const WindowDesc& desc);
 
     bool pump_messages();
-    void set_wndproc_hook(WndProcHook hook) { hook_ = std::move(hook); }
+    void set_wndproc_hook(WndProcHookFn hook_fn, void* user_data) noexcept {
+        hook_fn_ = hook_fn;
+        hook_user_data_ = user_data;
+    }
     void request_close();
 
     [[nodiscard]] HWND hwnd() const noexcept { return hwnd_; }
@@ -64,7 +66,8 @@ private:
     bool should_close_ = false;
     bool resized_ = false;
     bool minimized_ = false;
-    WndProcHook hook_{};
+    WndProcHookFn hook_fn_ = nullptr;
+    void* hook_user_data_ = nullptr;
     std::vector<PointerSample> pointer_queue_{};
 };
 

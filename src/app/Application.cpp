@@ -76,12 +76,15 @@ core::Result<int> Application::run(const LaunchOptions& opts) {
     }
     auto ui = std::move(ui_res.value());
 
-    window.set_wndproc_hook([&](HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) -> bool {
-        if (msg == WM_KEYDOWN && wparam == VK_F1) {
-            return false;
-        }
-        return ui->handle_win32_message(hwnd, msg, wparam, lparam);
-    });
+    window.set_wndproc_hook(
+        +[](HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, void* user_data) -> bool {
+            if (msg == WM_KEYDOWN && wparam == VK_F1) {
+                return false;
+            }
+            auto* layer = static_cast<ui::ImGuiLayer*>(user_data);
+            return layer && layer->handle_win32_message(hwnd, msg, wparam, lparam);
+        },
+        ui.get());
 
     platform::HighResTimer timer;
     ui::UiFrameStats stats{};

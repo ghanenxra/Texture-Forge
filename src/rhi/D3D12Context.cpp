@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
-#include <functional>
 
 namespace tf::rhi {
 
@@ -380,14 +379,18 @@ core::Result<void> D3D12Context::end_frame_and_present(bool vsync) {
     return core::Result<void>::success();
 }
 
-core::Result<void> D3D12Context::execute_immediate(
-    const std::function<void(ID3D12GraphicsCommandList*)>& record_fn) {
+core::Result<void> D3D12Context::execute_immediate_raw(
+    ImmediateRecordFn record_fn,
+    void* user_data) {
+    if (!record_fn) {
+        return core::make_error("D3D12Context::execute_immediate_raw called with null callback");
+    }
     wait_idle();
     auto& alloc = frames_[0].allocator;
     TF_D3D12_TRY(alloc->Reset(), "CommandAllocator::Reset (immediate)");
     TF_D3D12_TRY(cmd_list_->Reset(alloc.Get(), nullptr), "CommandList::Reset (immediate)");
 
-    record_fn(cmd_list_.Get());
+    record_fn(cmd_list_.Get(), user_data);
 
     TF_D3D12_TRY(cmd_list_->Close(), "CommandList::Close (immediate)");
     ID3D12CommandList* lists[] = {cmd_list_.Get()};

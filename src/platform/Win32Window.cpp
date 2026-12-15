@@ -24,9 +24,12 @@ Win32Window::Win32Window(Win32Window&& other) noexcept
       should_close_(other.should_close_),
       resized_(other.resized_),
       minimized_(other.minimized_),
-      hook_(std::move(other.hook_)),
+      hook_fn_(other.hook_fn_),
+      hook_user_data_(other.hook_user_data_),
       pointer_queue_(std::move(other.pointer_queue_)) {
     other.hwnd_ = nullptr;
+    other.hook_fn_ = nullptr;
+    other.hook_user_data_ = nullptr;
     if (hwnd_) {
         ::SetWindowLongPtrW(hwnd_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
     }
@@ -44,9 +47,12 @@ Win32Window& Win32Window::operator=(Win32Window&& other) noexcept {
         should_close_ = other.should_close_;
         resized_ = other.resized_;
         minimized_ = other.minimized_;
-        hook_ = std::move(other.hook_);
+        hook_fn_ = other.hook_fn_;
+        hook_user_data_ = other.hook_user_data_;
         pointer_queue_ = std::move(other.pointer_queue_);
         other.hwnd_ = nullptr;
+        other.hook_fn_ = nullptr;
+        other.hook_user_data_ = nullptr;
         if (hwnd_) {
             ::SetWindowLongPtrW(hwnd_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         }
@@ -152,7 +158,7 @@ LRESULT CALLBACK Win32Window::wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARA
 }
 
 LRESULT Win32Window::handle_message(UINT msg, WPARAM wparam, LPARAM lparam) {
-    if (hook_ && hook_(hwnd_, msg, wparam, lparam)) {
+    if (hook_fn_ && hook_fn_(hwnd_, msg, wparam, lparam, hook_user_data_)) {
         return 1;
     }
 

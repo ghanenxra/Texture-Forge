@@ -1,0 +1,21 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "textureforge",
+  "version-semver": "0.1.0",
+  "description": "Native C++20 / DirectX 12 / HLSL 6.6 PBR texture authoring studio",
+  "builtin-baseline": "4c3c271350022492292f2353fab73a8d3b00ed31",
+  "dependencies": [
+    "directx-headers",
+    {
+      "name": "directxtex",
+      "features": ["dx12"]
+    },
+    {
+      "name": "imgui",
+      "features": ["docking-experimental", "win32-binding", "dx12-binding"]
+    },
+    "catch2",
+    "nlohmann-json",
+    "spdlog"
+  ]
+}

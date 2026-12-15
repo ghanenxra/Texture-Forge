@@ -1,11 +1,22 @@
+# Build outputs
+build/
+out/
+.vs/
+vcpkg_installed/
+*.user
+*.pdb
+
+# Python legacy local artifacts (ignored; Python v1.x lives on legacy-python branch)
 .venv/
+dist/
 __pycache__/
 *.py[cod]
-*$py.class
-*.egg-info/
 .pytest_cache/
-dist/
-build/
-exports/
+
+# IDE & OS clutter
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db
+imgui.ini
+exports/

@@ -204,3 +204,59 @@ UTEST(core, mpmc_job_system_executes_all_jobs) {
     ASSERT_EQ(atomic_load(&sum), 256u);
     tf_job_sys_destroy(sys);
 }
+
+UTEST(core, allocators_realloc_alignment_shrink_and_arena_bounds) {
+    const size_t base_live = tf_mem_live_allocation_count();
+    const tf_allocator* heap = tf_mem_default_allocator();
+
+    /* Aligned 64-byte alloc grown with default realloc (must preserve alignment & copy cleanly) */
+    uint8_t* p = (uint8_t*)TF_ALLOC_ALIGNED(heap, 64u, 64u);
+    ASSERT_TRUE(p != NULL);
+    ASSERT_EQ(((uintptr_t)p) % 64u, (uintptr_t)0u);
+    for (uint8_t i = 0u; i < 64u; ++i) {
+        p[i] = (uint8_t)(i ^ 0xA5u);
+    }
+
+    p = (uint8_t*)TF_REALLOC(heap, p, 256u);
+    ASSERT_TRUE(p != NULL);
+    ASSERT_EQ(((uintptr_t)p) % 64u, (uintptr_t)0u);
+    for (uint8_t i = 0u; i < 64u; ++i) {
+        ASSERT_EQ(p[i], (uint8_t)(i ^ 0xA5u));
+    }
+
+    /* Realloc to 0 must free cleanly and leave zero tracked allocations */
+    p = (uint8_t*)TF_REALLOC(heap, p, 0u);
+    ASSERT_TRUE(p == NULL);
+    ASSERT_EQ(tf_mem_live_allocation_count(), base_live);
+
+    /* Growing dynamic tf_str inside tight tf_arena must never over-read past old offset */
+    tf_arena arena = {0};
+    ASSERT_EQ(tf_arena_init(&arena, heap, 512u), TF_OK);
+    const tf_allocator* arena_alloc = tf_arena_as_allocator(&arena);
+    tf_str a_str = {0};
+    ASSERT_EQ(tf_str_init(&a_str, arena_alloc, 16u), TF_OK);
+    ASSERT_EQ(tf_str_assign(&a_str, tf_sv_from_cstr("0123456789ABCDEF")), TF_OK);
+    ASSERT_EQ(tf_str_append(&a_str, tf_sv_from_cstr("_extended_payload_under_asan_check")), TF_OK);
+    ASSERT_STREQ(a_str.ptr, "0123456789ABCDEF_extended_payload_under_asan_check");
+    tf_arena_destroy(&arena);
+
+    /* Free-list realloc + shrink-to-0 must leave zero used bytes */
+    tf_freelist fl = {0};
+    ASSERT_EQ(tf_freelist_init(&fl, heap, 4096u), TF_OK);
+    const tf_allocator* fl_alloc = tf_freelist_as_allocator(&fl);
+    uint8_t* f = (uint8_t*)TF_ALLOC_ALIGNED(fl_alloc, 128u, 32u);
+    ASSERT_TRUE(f != NULL);
+    ASSERT_EQ(((uintptr_t)f) % 32u, (uintptr_t)0u);
+    f[0] = 0x5Au;
+    f[127] = 0xC3u;
+    f = (uint8_t*)TF_REALLOC(fl_alloc, f, 512u);
+    ASSERT_TRUE(f != NULL);
+    ASSERT_EQ(f[0], (uint8_t)0x5Au);
+    ASSERT_EQ(f[127], (uint8_t)0xC3u);
+    f = (uint8_t*)TF_REALLOC(fl_alloc, f, 0u);
+    ASSERT_TRUE(f == NULL);
+    ASSERT_EQ(fl.used_bytes, (size_t)0u);
+    tf_freelist_destroy(&fl);
+
+    ASSERT_EQ(tf_mem_live_allocation_count(), base_live);
+}

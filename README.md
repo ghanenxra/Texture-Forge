@@ -1,154 +1,165 @@
 # TextureForge
 
-[![Python](https://img.shields.io/badge/Python-3.10%20--%203.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![PySide6](https://img.shields.io/badge/GUI-PySide6%20(Qt6)-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
-[![ModernGL](https://img.shields.io/badge/GPU-ModernGL%20%2B%20GLSL%203.30-5586A4?logo=opengl&logoColor=white)](https://moderngl.readthedocs.io/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?logo=windows&logoColor=white)](https://github.com/kkktj/Texture-Forge)
+[![Windows CI](https://github.com/kkktj/Texture-Forge/actions/workflows/build.yml/badge.svg)](https://github.com/kkktj/Texture-Forge/actions/workflows/build.yml)
+![C++20](https://img.shields.io/badge/C%2B%2B-20%20(MSVC%20v143)-00599C?logo=cplusplus&logoColor=white)
+![DirectX 12](https://img.shields.io/badge/DirectX-12%20(SM%206.6%20DXIL)-107C10?logo=xbox&logoColor=white)
+![License](https://img.shields.io/github/license/kkktj/Texture-Forge)
 
-A GPU-accelerated, dark-themed Windows desktop studio for real-time **PBR texture map generation**, **100% seamless tileable procedural textures**, **alpha masking**, and **RGBA channel packing** — powered by **PySide6** and **ModernGL (OpenGL 3.3+ GLSL shaders)**.
-
----
-
-## Repository Info
-
-| Field | Details |
-| :--- | :--- |
-| **Project** | TextureForge (`v1.0.0`) |
-| **Maintainer** | [@kkktj](https://github.com/kkktj) |
-| **Target OS** | Windows 10 / 11 (64-bit) |
-| **Execution Backends** | GPU (`OpenGL 3.3+ / ModernGL` primary) + Automatic CPU Fallback (`NumPy + OpenCV`) |
-| **Distribution** | Source (`main.py`) & Standalone `--noconsole` Executable (`TextureForge.spec`) |
-| **Test Suite** | `21` automated tests in [`tests/test_textureforge.py`](tests/test_textureforge.py) |
+Native Windows **C++20 / DirectX 12 / HLSL Shader Model 6.6** PBR texture authoring studio targeting real-time **4K** (scaling to **8K**) material generation, seamless procedural synthesis, RGBA channel packing, 2D/3D PBR inspection, and pressure-sensitive Windows Ink brush painting.
 
 ---
 
-## Tech Stack
+## Screenshots
 
-| Layer | Technology | Role in TextureForge |
-| :--- | :--- | :--- |
-| **Language** | Python `3.12` | Application core, state dataclasses, pipeline orchestration |
-| **Desktop UI** | `PySide6` (Qt 6, Fusion Dark QSS) | Windowing, custom sliders, drag-and-drop, `QOpenGLWidget` hosting |
-| **GPU Rendering** | `ModernGL` + `glcontext` (WGL) | OpenGL 3.3 Core offscreen `RGBA16` FBO pipeline & live viewport |
-| **Shaders** | GLSL `#version 330 core` (13 shaders) | Sobel normals, HBAO, separable Gaussian blur, 4D Simplex/Perlin/Voronoi, GGX PBR sphere |
-| **CPU Fallback & Math** | `NumPy` + `OpenCV` (`cv2`) | Full software fallback when OpenGL 3.3+ is unavailable; image I/O & 16-bit PNG encoding |
-| **Image Export** | `Pillow` (`PIL`) + `ThreadPoolExecutor` | Multi-threaded batch export to 8-bit/16-bit PNG, TGA, and JPG |
-| **Packaging** | `PyInstaller` | Standalone `--noconsole` Windows executable (`TextureForge.exe`) |
-| **Testing** | `pytest` | Shader math, seamlessness, 4K GPU speed, CPU fallback, and GUI smoke tests |
-
----
-
-## Architecture Overview
-
-```mermaid
-flowchart LR
-    A["Input Mode<br/>• Image-to-PBR (PNG/JPG/WEBP)<br/>• Procedural GLSL (Seamless)<br/>• Channel Packer"] --> B{"OpenGL 3.3+<br/>Available?"}
-    B -- Yes --> C["GPUBackend (ModernGL)<br/>RGBA16 Offscreen FBOs<br/>~1.5 ms @ 1K • ~50 ms @ 4K"]
-    B -- No / --cpu-fallback --> D["CPUBackend<br/>Vectorized NumPy + OpenCV"]
-    C --> E["Live Interactive Viewport<br/>• 2D Zoom / Pan / Tiling / Split<br/>• 3D GGX PBR Sphere Preview"]
-    D --> E
-    C --> F["Batch & Single Export<br/>1K / 2K / 4K<br/>PNG 8/16-bit • TGA • JPG"]
-    D --> F
-```
+| 2D PBR Canvas & Inspector | 3D GGX PBR Sphere & Painting |
+| :---: | :---: |
+| *Screenshot placeholder — updated in M2 (2D viewport)* | *Screenshot placeholder — updated in M5 (3D IBL PBR)* |
 
 ---
 
 ## Features
 
-### 1. GPU Acceleration Architecture
-- **All-GPU Shader Pipeline**: Image adjustments, separable Gaussian blur/sharpen, 3×3 Sobel normals, height-based horizon Ambient Occlusion (AO), procedural synthesis, alpha composition, and channel packing run inside ModernGL offscreen FBOs (`RGBA16` normalized precision).
-- **60 FPS Viewport & Sub-Second 4K Rendering**: Interactive scrubbing updates at ~1–2 ms at 1024px preview quality, while offscreen `4096×4096` FBO generation runs in ~41–55 ms on discrete GPUs.
-- **Automatic CPU Fallback**: Falls back to `CPUBackend` (`NumPy + OpenCV`) if OpenGL 3.3+ initialization fails (or test explicitly with `--cpu-fallback`).
-
-### 2. Input Modes & Tools
-- **Mode A — Image-to-PBR Converter**:
-  - Drag-and-drop or browse `PNG`, `JPG`, `WEBP`, `TGA`, `BMP`, or `TIFF` files onto the window or dropzone.
-  - **Albedo / Base Color**: Brightness, Contrast, Saturation, and Hue Shift.
-  - **Normal Map**: GPU 3×3 Sobel filter on processed height luminance with Strength slider and **Invert Y** toggle (DirectX `-Y` vs OpenGL `+Y`).
-  - **Roughness Map**: Luminance inversion, Brightness, Contrast, and Levels (`Min`, `Max`, `Gamma`).
-  - **Height / Displacement Map**: Luminance depth extraction with Invert, Contrast, Brightness, separable GPU Gaussian Blur, and Unsharp Sharpen.
-  - **Ambient Occlusion (AO)**: Seamless height-based Horizon AO shader (12 directions × 8 steps with 4×4 periodic Bayer dithering).
-- **Mode B — Procedural Texture Generator (100% Seamless Tileable GLSL)**:
-  - **Voronoi**: `F1`, `F2`, `F2 - F1 (Crackle)`, `Distance to Edge`, and `Smooth Voronoi` with Scale, Randomness/Jitter, Seed, and periodic Distortion.
-  - **Noise**: `fBm (Perlin)`, `Perlin`, and `Simplex` (4D Clifford-torus seamless mapping) with Scale, Octaves, Lacunarity, Gain, Seed, and Distortion.
-  - **Cellular / Brick / Hexagonal Grid**: 100% tileable patterns with mortar, bevel, even-row brick stagger, seed, and surface variation.
-  - Customizable Albedo palette plus real-time derived Normal, Roughness, Height, and AO maps.
-- **Alpha Channel Tool**:
-  - Apply an Alpha channel to `Albedo`, `Height`, `Roughness`, `AO`, or `Normal` via **Solid Opacity**, **Luminance Threshold** (with softness), or an **Uploaded Mask Image** (+ Invert).
-- **Mode C — Channel Packer**:
-  - Pack any generated PBR map, constant value, or custom uploaded image (`Lum / R / G / B / A`) into **R, G, B, A** channels with per-channel inversion and presets (`ORM (UE)`, `ARM (Unity/Godot)`, `Mask (HDRP)`, `Albedo + Rough`).
-
-### 3. Interactive Viewport & Export
-- **2D Canvas**: Cursor-centered Zoom, Pan, Seamless Tiling Check (`1×1`, `2×2`, `3×3`), Alpha checkerboard, channel isolator (`RGBA / R / G / B / A`), and draggable **Split Before/After** slider.
-- **3D PBR Sphere Preview**: Cook-Torrance GGX PBR shader with vertex height displacement, TBN normal mapping, metallic & displacement sliders, orbit camera, and orbitable directional studio light (`Shift+Drag` or `Right-Drag`).
-- **Export**: `1K (1024×1024)`, `2K (2048×2048)`, `4K (4096×4096)` offscreen FBO rendering to `PNG (8-bit)`, `PNG (16-bit)`, `TGA`, and `JPG`, plus batch **Export All Maps** (`_Albedo`, `_Normal`, `_Roughness`, `_Height`, `_AO`).
+- **Compute-First DirectX 12 Pipeline (`RGBA16F` Linear)**: Albedo HSV/BC, Height extraction, separable groupshared Gaussian Blur (up to radius 64), Unsharp Sharpen, 3×3 Sobel Normal (`+Y` OpenGL / `-Y` DirectX), Horizon AO, Alpha Compositor, and RGBA Channel Packer.
+- **Seamless Tileable Procedural Generators (HLSL 6.6)**: Voronoi (`F1`, `F2`, `F2-F1`, `Edge Distance`, `Smooth`), torus-mapped 4D Simplex, deterministic integer-hashed periodic Perlin, Cellular, Brick, and Hexagon.
+- **2D & 3D Viewports**: Dockable Dear ImGui workstation, pan/zoom/channel isolate/`3×3` tile check, Cook-Torrance GGX PBR + prefiltered IBL 3D preview, Assimp mesh import (M5).
+- **Export & Hardware/WARP Parity**: `DirectXTex` multi-threaded async export for 8/16-bit PNG, TGA, JPG, DDS (`BC7`/`BC5`/`BC4` with mips); headless **D3D12 WARP (`--warp`)** fallback matching hardware outputs.
+- **Post-Parity Roadmap (M7–M8)**: Non-destructive layer stack + node graph, tile-delta undo/redo, and `WM_POINTER` pen-pressure / 3D projection painting.
 
 ---
 
-## Project Structure
+## Tech Stack
 
-```text
-TextureForge/
-├── main.py                        # Desktop entry point & OpenGL 3.3 Core setup
-├── requirements.txt               # Core runtime dependencies
-├── TextureForge.spec              # PyInstaller --noconsole Windows build spec
-├── textureforge/
-│   ├── params.py                  # Typed dataclasses & parameter enums
-│   ├── assets/textureforge.ico    # Multi-resolution application icon
-│   ├── shaders/                   # 13 GLSL 3.30 Core vertex & fragment shaders
-│   ├── engine/
-│   │   ├── base.py                # Backend abstraction & sample generator
-│   │   ├── gpu_backend.py         # ModernGL offscreen FBO pipeline
-│   │   ├── cpu_backend.py         # NumPy + OpenCV fallback backend
-│   │   └── export.py              # Multi-format & batch 8/16-bit exporter
-│   └── ui/
-│       ├── theme.py               # Dark workstation QSS theme
-│       ├── widgets.py             # Sliders, drop zones, color swatches, sections
-│       ├── viewport.py            # QOpenGLWidget + CPU software viewport
-│       ├── panels.py              # Mode A/B/C tabs, Alpha panel, Export bar
-│       └── main_window.py         # Studio layout & shortcuts
-└── tests/
-    └── test_textureforge.py       # Automated GPU, CPU, seamlessness, export & GUI tests
-```
+| Layer | Choice | Notes |
+| :--- | :--- | :--- |
+| Language | C++20 (MSVC v143, `/std:c++20`) | `core::Result<T>` for fallible ops; RAII everywhere; no exceptions across module boundaries |
+| Graphics API | Direct3D 12 (FL `12_0` min, `12_1+` when present) | Custom thin RHI layer; zero external engine dependency |
+| Shaders | HLSL Shader Model 6.6, offline DXC -> DXIL | Compute-first; `.cso` compiled at build time |
+| Windowing / Input | Win32 + `WM_POINTER` (Windows Ink) | Pen pressure, tilt, eraser flip, mouse fallback; DPI-aware v2 manifest |
+| UI | Dear ImGui (`docking` + `win32` + `dx12`) | Dockable viewports, parameter panels, perf overlay, layer/node views |
+| Math | DirectXMath | 16-byte aligned SIMD types |
+| Model Import | Assimp (M5) | `.fbx`, `.obj`, `.gltf` preview meshes; built-in UV sphere default |
+| Texture IO | DirectXTex | PNG, TGA, JPG, DDS, HDR, mipmaps, BC7/BC5/BC4 |
+| Build | CMake `>= 3.28` + Ninja + `CMakePresets.json` | vcpkg manifest mode (`x64-windows-static`) |
+| Tests | Catch2 v3 | Headless D3D12 WARP tests for CI without a physical GPU |
+| Profiling | PIX markers + D3D12 timestamp queries | Per-pass GPU timings displayed in ImGui overlay |
+| Packaging | Static CRT (`/MT`), single `TextureForge.exe`, CPack ZIP | `/SUBSYSTEM:WINDOWS`, zero console window |
 
 ---
 
-## Setup & Usage (Windows)
+## System Requirements
 
-1. **Prerequisites**:
-   - Python `3.10` – `3.12` (64-bit)
-   - GPU drivers supporting OpenGL 3.3+ (NVIDIA, AMD, or Intel UHD/Iris)
+- **OS**: Windows 10 21H2+ or Windows 11 (x64)
+- **GPU**: Direct3D 12 Feature Level `12_0` hardware adapter (or software **D3D12 WARP** via `--warp`)
+- **Build Toolchain**: Visual Studio 2022 (`MSVC v143`), Windows 10/11 SDK (`10.0.26100.0` with `dxc.exe`), CMake `>= 3.28`, Ninja, and `vcpkg` (`VCPKG_ROOT` set)
 
-2. **Create a virtual environment & install dependencies**:
-   ```powershell
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   ```
+---
 
-3. **Run the app**:
-   ```powershell
-   python main.py
-   ```
-   To force the NumPy/OpenCV CPU fallback path:
-   ```powershell
-   python main.py --cpu-fallback
-   ```
+## Build Instructions (VS2022 + CMake + vcpkg)
 
-4. **Run automated tests**:
-   ```powershell
-   pip install pytest
-   pytest -v tests/test_textureforge.py
-   ```
-
-## Packaging Standalone Windows `.exe`
-Build a single self-contained `--noconsole` executable (`dist\TextureForge.exe`) with all GLSL shaders and assets bundled:
 ```powershell
-pip install pyinstaller
-pyinstaller --clean --noconfirm TextureForge.spec
+# 1. Clone repository
+git clone https://github.com/kkktj/Texture-Forge.git
+cd Texture-Forge
+
+# 2. Ensure vcpkg is bootstrapped and VCPKG_ROOT is set (e.g. E:\vcpkg)
+$env:VCPKG_ROOT = "E:\vcpkg"
+
+# 3. Configure, build, and run headless Catch2 + WARP tests
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Preset windows-tests
+
+# 4. Build Release executable (static CRT, LTCG, /SUBSYSTEM:WINDOWS)
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -Preset windows-release -Package
 ```
+
+Manual CMake commands inside a **x64 Native Tools Command Prompt for VS 2022**:
+```powershell
+cmake --preset windows-tests
+cmake --build --preset windows-tests
+ctest --preset windows-tests --output-on-failure
+```
+
+---
+
+## CLI Flags
+
+| Flag | Description |
+| :--- | :--- |
+| `--warp` | Force D3D12 WARP software rasterizer/compute adapter |
+| `--adapter <index\|name>` | Select DXGI adapter by index or substring match |
+| `--debug-layer` | Enable D3D12 debug layer (enabled automatically in Debug builds when Windows Graphics Tools are present) |
+| `--gpu-validation` | Enable GPU-based validation (GBV) alongside debug layer |
+| `--smoke-frames <N>` | Render `N` swapchain frames and exit cleanly (automated verification) |
+
+---
 
 ## Keyboard Shortcuts
-- `1` – `7`: Inspect map (`Albedo`, `Normal`, `Roughness`, `Height`, `AO`, `Alpha`, `Packed`)
-- `V`: Toggle 2D / 3D PBR Sphere preview
-- `R`: Reset viewport camera / zoom / pan
-- `Double-click slider`: Reset slider to default value
+
+| Shortcut | Action | Status |
+| :--- | :--- | :--- |
+| `F1` | Toggle Diagnostics / Perf Overlay | M0 |
+| `Esc` | Close active popup / exit smoke test | M0 |
+| `1` – `7` | Inspect PBR channel (`Albedo`..`Packed`) | M2 |
+| `R` | Reset 2D pan/zoom or 3D orbit camera | M2 / M5 |
+
+---
+
+## Architecture Diagram
+
+```mermaid
+flowchart TB
+    APP["app (Application, Document, Undo/Redo, CLI)"] --> UI["ui (Dear ImGui Docking, Viewports, Panels)"]
+    APP --> IO["io (DirectXTex Load/Save, Async Export)"]
+    APP --> GFX["gfx (Texture Graph, Tile Cache, Dirty Tracking)"]
+    APP --> SCENE["scene (UV Sphere / Assimp Mesh, GGX + IBL)"]
+    UI --> GFX
+    UI --> SCENE
+    GFX --> GPU["gpu (HLSL 6.6 Compute Passes & Typed CBuffer Mirror)"]
+    SCENE --> GPU
+    GPU --> RHI["rhi (D3D12 Device, Queues, Swapchain, Descriptors, Barriers, Fences, WARP)"]
+    IO --> RHI
+    RHI --> PLAT["platform (Win32 Window, WM_POINTER, DPI v2, Timer)"]
+    RHI --> CORE["core (Result<T>, Logging, Deterministic Hash, Allocators)"]
+    PLAT --> CORE
+```
+
+---
+
+## Performance Budgets
+
+*Targets from [`docs/perf-budgets.md`](docs/perf-budgets.md). Measured hardware/WARP baselines will be populated starting in M2.*
+
+| Workload | Resolution | Target Budget | Measured (M0) |
+| :--- | :--- | :--- | :--- |
+| Frame Pacing (UI + Idle/Scrub) | Viewport | `>= 60 FPS` (`<= 16.6 ms`) | M0 clear-screen active |
+| Single Compute Pass (Blur / Sobel / AO) | `4096×4096` | `< 1.5 ms` (mid-range GPU) | *Pending M2/M3* |
+| Full Default PBR Pipeline | `4096×4096` | `< 8.0 ms` | *Pending M3* |
+| 16-bit PNG Batch Export (8 cores) | `4096×4096` | `< 1.5 s` (excl. readback) | *Pending M6* |
+
+---
+
+## Roadmap
+
+- **M0** — Repo scaffold, CMake/vcpkg/presets, CI, Win32 + ImGui DX12 clear-screen, debug layer & WARP tests *(current)*
+- **M1** — Full RHI: descriptor allocators, ring upload heaps, readback, resource-state tracker, PSO/root-sig cache, GPU timers, device-lost recovery
+- **M2** — Pass framework + Albedo, Height, separable Blur, Sharpen + 2D viewport + golden tests
+- **M3** — Sobel Normal (`+Y`/`-Y`), Horizon AO, Channel Packer, Alpha Compositor
+- **M4** — Seamless Procedural Generators + `<= 1/255` boundary seamlessness tests
+- **M5** — 3D Cook-Torrance GGX + IBL PBR viewport + Assimp mesh loading
+- **M6** — Async DirectXTex export (8/16-bit PNG, TGA, JPG, BC7/BC5 DDS) + perf suite (`v0.1.0` parity tag)
+- **M7** — Layer stack + non-destructive node graph + undo/redo + project files
+- **M8** — `WM_POINTER` pen-pressure brush painting + 3D projection painting
+- **M9** — PIX hotspot optimization, packaging, `v1.0.0`
+
+---
+
+## Migrated from the Python / OpenGL Version
+
+TextureForge originally shipped in Python 3.12 (`PySide6` + `ModernGL` OpenGL 3.3 + `NumPy`/`OpenCV` + `Pillow`). That legacy implementation remains permanently accessible on the [`legacy-python`](https://github.com/kkktj/Texture-Forge/tree/legacy-python) branch and tags `v1.0.0`–`v1.2.0`. The C++20 / DirectX 12 rewrite replaces OpenGL fragment passes with HLSL 6.6 compute shaders, replaces CPU NumPy fallback with headless D3D12 WARP, and adds native Windows Ink pen pressure, docking UI, and asynchronous DirectXTex BC7/16-bit export.
+
+---
+
+## Contributing & License
+
+1. Follow [`CLAUDE.md`](CLAUDE.md) and `.claude/skills/github-sync/SKILL.md`.
+2. Ensure `.\tools\build.ps1 -Preset windows-tests` builds with `/W4 /WX` and all Catch2 WARP tests pass before pushing.
+3. Licensed under the repository [`LICENSE`](LICENSE).

@@ -9,8 +9,6 @@ on:
 jobs:
   windows-x64:
     runs-on: windows-latest
-    env:
-      VCPKG_BINARY_SOURCES: "clear;files,${{ runner.temp }}\\vcpkg-cache,readwrite"
 
     steps:
       - uses: actions/checkout@v4
@@ -61,8 +59,10 @@ jobs:
               git -C $vcpkgRoot fetch origin $baseline
             }
           }
-          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\vcpkg-cache" | Out-Null
-          echo "VCPKG_ROOT=$vcpkgRoot" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $cacheDir = Join-Path $env:RUNNER_TEMP "vcpkg-cache"
+          New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+          "VCPKG_ROOT=$vcpkgRoot" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "VCPKG_BINARY_SOURCES=clear;files,$cacheDir,readwrite" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Configure (windows-tests)
         shell: pwsh

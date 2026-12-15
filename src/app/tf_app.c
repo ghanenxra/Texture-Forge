@@ -170,6 +170,18 @@ TF_NODISCARD tf_result tf_app_run(const tf_launch_options* opts) {
         /* Coalesced pointer queue drained cleanly; full stroke brush arrives in M8. */
         (void)tf_window_take_pointer_samples(win, ptr_scratch, 64u);
 
+        if (tf_window_is_minimized(win)) {
+            Sleep(16u);
+            if (opts->smoke_frames > 0u) {
+                ++stats.frame_count;
+                if (stats.frame_count >= opts->smoke_frames) {
+                    tf_window_request_close(win);
+                    break;
+                }
+            }
+            continue;
+        }
+
         double dt = tf_timer_tick_sec(&timer);
         if (dt < 0.0001) {
             dt = 0.0001;

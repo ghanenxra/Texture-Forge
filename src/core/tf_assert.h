@@ -1,9 +1,7 @@
 #ifndef TF_CORE_ASSERT_H
 #define TF_CORE_ASSERT_H
 
-#include <stdnoreturn.h>
-
-noreturn void tf_assert_fail(const char* expr, const char* file, int line, const char* msg);
+_Noreturn void tf_assert_fail(const char* expr, const char* file, int line, const char* msg);
 
 #ifndef NDEBUG
 #define TF_ASSERT(cond)                                                                            \

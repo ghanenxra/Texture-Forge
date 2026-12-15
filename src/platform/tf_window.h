@@ -47,6 +47,7 @@ void tf_window_request_close(tf_window* win);
 HWND tf_window_hwnd(const tf_window* win);
 uint32_t tf_window_width(const tf_window* win);
 uint32_t tf_window_height(const tf_window* win);
+bool tf_window_is_minimized(const tf_window* win);
 bool tf_window_take_resize(tf_window* win, uint32_t* out_w, uint32_t* out_h);
 size_t tf_window_take_pointer_samples(tf_window* win, tf_pointer_sample* out_buf, size_t max_count);
 

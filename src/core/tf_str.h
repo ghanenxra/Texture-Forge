@@ -219,7 +219,10 @@ static inline tf_str_view tf_str_as_view(const tf_str* s) {
         if (!m) {                                                                                  \
             return TF_ERR_INVALID_ARG;                                                             \
         }                                                                                          \
-        if (m->cap == 0u || (m->count + 1u) * 10u >= m->cap * 7u) {                                \
+        if (m->cap == 0u || (m->count + 1u) >= (m->cap - m->cap / 4u)) {                           \
+            if (m->cap > SIZE_MAX / 2u) {                                                          \
+                return TF_ERR_OVERFLOW;                                                            \
+            }                                                                                      \
             const size_t next_cap = m->cap == 0u ? 16u : (m->cap * 2u);                            \
             const tf_result r = prefix##_rehash(m, next_cap);                                      \
             if (r != TF_OK) {                                                                      \
@@ -229,7 +232,7 @@ static inline tf_str_view tf_str_as_view(const tf_str* s) {
         const size_t mask = m->cap - 1u;                                                           \
         size_t idx = (size_t)(prefix##_mix64(key) & mask);                                         \
         size_t tomb = SIZE_MAX;                                                                    \
-        for (;;) {                                                                                 \
+        for (size_t step = 0u; step < m->cap; ++step) {                                            \
             prefix##_slot* s = &m->slots[idx];                                                     \
             if (s->state == 0u) {                                                                  \
                 size_t dst = tomb != SIZE_MAX ? tomb : idx;                                        \
@@ -248,6 +251,7 @@ static inline tf_str_view tf_str_as_view(const tf_str* s) {
             }                                                                                      \
             idx = (idx + 1u) & mask;                                                               \
         }                                                                                          \
+        return TF_ERR_OUT_OF_MEMORY;                                                               \
     }                                                                                              \
                                                                                                    \
     static inline val_t* prefix##_get(prefix* m, uint64_t key) {                                   \
@@ -256,7 +260,7 @@ static inline tf_str_view tf_str_as_view(const tf_str* s) {
         }                                                                                          \
         const size_t mask = m->cap - 1u;                                                           \
         size_t idx = (size_t)(prefix##_mix64(key) & mask);                                         \
-        for (;;) {                                                                                 \
+        for (size_t step = 0u; step < m->cap; ++step) {                                            \
             prefix##_slot* s = &m->slots[idx];                                                     \
             if (s->state == 0u) {                                                                  \
                 return NULL;                                                                       \
@@ -266,6 +270,7 @@ static inline tf_str_view tf_str_as_view(const tf_str* s) {
             }                                                                                      \
             idx = (idx + 1u) & mask;                                                               \
         }                                                                                          \
+        return NULL;                                                                               \
     }
 
 #endif /* TF_CORE_STR_H */

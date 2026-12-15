@@ -81,6 +81,15 @@ static size_t g_live_count = 0u;
 static size_t g_live_bytes = 0u;
 #endif
 
+#define TF_HEAP_MAGIC 0x54464D454D484452ULL
+
+typedef struct tf_heap_hdr {
+    void* raw_base;
+    size_t size;
+    size_t align;
+    uint64_t magic;
+} tf_heap_hdr;
+
 static size_t normalize_align(size_t align) {
     if (align < sizeof(void*)) {
         return sizeof(void*);
@@ -91,19 +100,35 @@ static size_t normalize_align(size_t align) {
     return align;
 }
 
+static tf_heap_hdr* heap_hdr_from_user_ptr(void* ptr) { return ((tf_heap_hdr*)ptr) - 1; }
+
 static void* heap_alloc_fn(void* user_data, size_t size, size_t align, const char* file, int line) {
     (void)user_data;
     if (size == 0u) {
         size = 1u;
     }
     const size_t a = normalize_align(align);
-    void* ptr = _aligned_malloc(size, a);
-    if (!ptr) {
+    size_t hdr_offset = 0u;
+    size_t total_bytes = 0u;
+    if (tf_align_up_sz(sizeof(tf_heap_hdr), a, &hdr_offset) != TF_OK ||
+        tf_add_overflow_sz(hdr_offset, size, &total_bytes) != TF_OK) {
         return NULL;
     }
-    memset(ptr, 0, size);
+
+    void* raw = _aligned_malloc(total_bytes, a);
+    if (!raw) {
+        return NULL;
+    }
+    uint8_t* user_ptr = (uint8_t*)raw + hdr_offset;
+    tf_heap_hdr* hdr = heap_hdr_from_user_ptr(user_ptr);
+    hdr->raw_base = raw;
+    hdr->size = size;
+    hdr->align = a;
+    hdr->magic = TF_HEAP_MAGIC;
+    memset(user_ptr, 0, size);
+
 #ifndef NDEBUG
-    track_insert(ptr, size, a, file, line);
+    track_insert(user_ptr, size, a, file, line);
 #else
     (void)file;
     (void)line;
@@ -112,7 +137,37 @@ static void* heap_alloc_fn(void* user_data, size_t size, size_t align, const cha
     g_live_bytes += size;
     ReleaseSRWLockExclusive(&g_alloc_lock);
 #endif
-    return ptr;
+    return user_ptr;
+}
+
+static void heap_free_fn(void* user_data, void* ptr) {
+    (void)user_data;
+    if (!ptr) {
+        return;
+    }
+    tf_heap_hdr* hdr = heap_hdr_from_user_ptr(ptr);
+    TF_ASSERT_MSG(hdr->magic == TF_HEAP_MAGIC, "Corrupt header or double-free detected in tf_mem");
+    if (hdr->magic != TF_HEAP_MAGIC) {
+        return;
+    }
+    void* raw = hdr->raw_base;
+    const size_t old_size = hdr->size;
+    hdr->magic = 0u;
+
+#ifndef NDEBUG
+    (void)old_size;
+    (void)track_remove(ptr);
+#else
+    AcquireSRWLockExclusive(&g_alloc_lock);
+    if (g_live_count > 0u) {
+        --g_live_count;
+    }
+    if (g_live_bytes >= old_size) {
+        g_live_bytes -= old_size;
+    }
+    ReleaseSRWLockExclusive(&g_alloc_lock);
+#endif
+    _aligned_free(raw);
 }
 
 static void* heap_realloc_fn(void* user_data, void* ptr, size_t new_size, size_t align,
@@ -121,48 +176,24 @@ static void* heap_realloc_fn(void* user_data, void* ptr, size_t new_size, size_t
         return heap_alloc_fn(user_data, new_size, align, file, line);
     }
     if (new_size == 0u) {
-        _aligned_free(ptr);
-#ifndef NDEBUG
-        (void)track_remove(ptr);
-#endif
+        heap_free_fn(user_data, ptr);
+        return NULL;
+    }
+    const tf_heap_hdr* hdr = heap_hdr_from_user_ptr(ptr);
+    TF_ASSERT_MSG(hdr->magic == TF_HEAP_MAGIC, "Corrupt header or UAF in tf_mem realloc");
+    if (hdr->magic != TF_HEAP_MAGIC) {
         return NULL;
     }
     const size_t a = normalize_align(align);
-#ifndef NDEBUG
-    const size_t old_size = track_remove(ptr);
-    void* next = _aligned_realloc(ptr, new_size, a);
+    const size_t target_align = a > hdr->align ? a : hdr->align;
+    void* next = heap_alloc_fn(user_data, new_size, target_align, file, line);
     if (!next) {
-        track_insert(ptr, old_size, a, file, line);
         return NULL;
     }
-    if (new_size > old_size) {
-        memset((uint8_t*)next + old_size, 0, new_size - old_size);
-    }
-    track_insert(next, new_size, a, file, line);
+    const size_t copy_bytes = hdr->size < new_size ? hdr->size : new_size;
+    memcpy(next, ptr, copy_bytes);
+    heap_free_fn(user_data, ptr);
     return next;
-#else
-    (void)user_data;
-    (void)file;
-    (void)line;
-    return _aligned_realloc(ptr, new_size, a);
-#endif
-}
-
-static void heap_free_fn(void* user_data, void* ptr) {
-    (void)user_data;
-    if (!ptr) {
-        return;
-    }
-#ifndef NDEBUG
-    (void)track_remove(ptr);
-#else
-    AcquireSRWLockExclusive(&g_alloc_lock);
-    if (g_live_count > 0u) {
-        --g_live_count;
-    }
-    ReleaseSRWLockExclusive(&g_alloc_lock);
-#endif
-    _aligned_free(ptr);
 }
 
 static const tf_allocator g_default_allocator = {
@@ -217,9 +248,19 @@ static void* arena_realloc_adapter(void* user_data, void* ptr, size_t new_size, 
                                    const char* file, int line) {
     (void)file;
     (void)line;
-    void* fresh = tf_arena_alloc((tf_arena*)user_data, new_size, align);
-    if (fresh && ptr) {
-        memcpy(fresh, ptr, new_size);
+    tf_arena* arena = (tf_arena*)user_data;
+    if (!arena || new_size == 0u) {
+        return NULL;
+    }
+    size_t max_avail = 0u;
+    if (ptr && (const uint8_t*)ptr >= arena->base &&
+        (const uint8_t*)ptr < arena->base + arena->offset) {
+        max_avail = (size_t)((arena->base + arena->offset) - (const uint8_t*)ptr);
+    }
+    void* fresh = tf_arena_alloc(arena, new_size, align);
+    if (fresh && ptr && max_avail > 0u) {
+        const size_t copy_bytes = max_avail < new_size ? max_avail : new_size;
+        memcpy(fresh, ptr, copy_bytes);
     }
     return fresh;
 }
@@ -392,6 +433,10 @@ static void* fl_realloc_adapter(void* user_data, void* ptr, size_t new_size, siz
     (void)file;
     (void)line;
     tf_freelist* fl = (tf_freelist*)user_data;
+    if (new_size == 0u) {
+        tf_freelist_free(fl, ptr);
+        return NULL;
+    }
     void* next = tf_freelist_alloc(fl, new_size, align);
     if (next && ptr) {
         const tf_freelist_alloc_hdr* hdr =
@@ -415,7 +460,7 @@ TF_NODISCARD tf_result tf_freelist_init(tf_freelist* fl, const tf_allocator* bac
     }
     memset(fl, 0, sizeof(*fl));
     fl->backing = backing ? backing : tf_mem_default_allocator();
-    fl->base = (uint8_t*)TF_ALLOC_ALIGNED(fl->backing, capacity, 16u);
+    fl->base = (uint8_t*)TF_ALLOC_ALIGNED(fl->backing, capacity, 64u);
     if (!fl->base) {
         TF_FAIL(TF_ERR_OUT_OF_MEMORY, "tf_freelist_init failed to allocate %zu bytes", capacity);
     }
@@ -499,7 +544,12 @@ void* tf_freelist_alloc(tf_freelist* fl, size_t size, size_t align) {
 }
 
 void tf_freelist_free(tf_freelist* fl, void* ptr) {
-    if (!fl || !ptr) {
+    if (!fl || !ptr || !fl->base) {
+        return;
+    }
+    if ((const uint8_t*)ptr < fl->base + sizeof(tf_freelist_alloc_hdr) ||
+        (const uint8_t*)ptr >= fl->base + fl->capacity) {
+        TF_ASSERT_MSG(false, "tf_freelist_free pointer out of slab bounds");
         return;
     }
     tf_freelist_alloc_hdr* hdr =

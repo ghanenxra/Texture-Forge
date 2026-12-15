@@ -113,6 +113,11 @@ static LRESULT handle_window_message(tf_window* win, HWND hwnd, UINT msg, WPARAM
         PostQuitMessage(0);
         return 0;
 
+    case WM_NCDESTROY:
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+        win->hwnd = NULL;
+        return 0;
+
     default:
         break;
     }
@@ -241,6 +246,8 @@ HWND tf_window_hwnd(const tf_window* win) { return win ? win->hwnd : NULL; }
 uint32_t tf_window_width(const tf_window* win) { return win ? win->width : 0u; }
 
 uint32_t tf_window_height(const tf_window* win) { return win ? win->height : 0u; }
+
+bool tf_window_is_minimized(const tf_window* win) { return win ? win->minimized : false; }
 
 bool tf_window_take_resize(tf_window* win, uint32_t* out_w, uint32_t* out_h) {
     if (!win || !win->resized || win->minimized || win->width == 0u || win->height == 0u) {

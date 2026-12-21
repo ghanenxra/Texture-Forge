@@ -29,7 +29,8 @@ tf_result tf_scene_init(tf_scene* scene) {
     return TF_OK;
 }
 
-TF_NODISCARD tf_result tf_scene_create_uv_sphere(tf_scene* scene, const tf_scene_sphere_desc* desc) {
+TF_NODISCARD tf_result
+tf_scene_create_uv_sphere(tf_scene* scene, const tf_scene_sphere_desc* desc) {
     if (!scene || !scene->alloc || !desc || !(desc->radius > 0.0f) || desc->radius > FLT_MAX ||
         desc->longitude_segments < 3u || desc->latitude_segments < 2u) {
         TF_FAIL(TF_ERR_INVALID_ARG,

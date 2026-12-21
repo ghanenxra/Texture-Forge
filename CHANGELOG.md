@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Verification**: 11/11 `utest.h` unit + reflection + headless WARP compute round-trip tests pass under `windows-tests`, `windows-debug -Analyze`, and `windows-asan` with 0 leaks.
 
 ### Fixed
+- **Launch Argument Parsing (`src/app/tf_app.c`)**: Rejects signed, non-decimal, and overflowing values for numeric CLI options, and safely returns defaults when the argument array is unavailable.
 - **Memory & Realloc Safety (`src/core/tf_mem.c`)**: Added `tf_heap_hdr` magic/size/alignment tracking to eliminate `_aligned_realloc` alignment-mismatch crashes and Release `realloc(p, 0)` leak-count drift; bounded `arena_realloc_adapter` copy length to live initialized arena bytes to prevent out-of-bounds reads when growing containers inside tight arenas; freed `ptr` cleanly in `fl_realloc_adapter` when shrinking to 0 and guarded `tf_freelist_free` slab bounds.
 - **Container & Win32 Robustness (`src/core/tf_str.h`, `src/platform/tf_window.c`, `src/app/tf_app.c`)**: Bounded hash-map probe loops (`TF_MAP_DECLARE`) with load-factor overflow guards; cleared `GWLP_USERDATA` / `hwnd` on `WM_NCDESTROY` and skipped 0x0 frame rendering while minimized.
 - **`clang-cl` Portability (`src/core/tf_assert.h`, `.c`)**: Switched to the C17 `_Noreturn` keyword directly instead of `<stdnoreturn.h>` to avoid macro collisions with UCRT `__declspec(noreturn)`.

@@ -13,7 +13,7 @@ TextureForge is a GPU-compute-first Windows desktop workstation for real-time 4K
 - **PBR Feature Parity Roadmap (M0 → M6 → v1.0.0)**:
   - *M2–M3*: Image-to-PBR (Albedo HSV, Height levels, groupshared Gaussian blur, unsharp sharpen, 3x3 wrap-around Sobel Normal +Y/-Y, Horizon AO, layer alpha compositor, ORM RGBA channel packer).
   - *M4*: Seamless procedural generators (Voronoi, 4D Torus-Mapped Simplex, Periodic Perlin, Cellular, Brick, Hexagon).
-  - *M5*: 3D Cook-Torrance GGX PBR + IBL viewport with `cgltf` / `fast_obj` mesh loading.
+  - *M5*: 3D Cook-Torrance GGX PBR + IBL viewport with `cgltf` / `fast_obj` mesh loading; the scene module now includes a configurable CPU UV-sphere primitive.
   - *M6*: Multi-threaded 1K/2K/4K/8K export (`stb`, 16-bit `lodepng`, GPU BC4/BC5/BC7 DDS + mips).
   - *M7–M9*: Lazy dirty-tracked node graph, layer stack, pen-pressure & 3D projection painting, PIX optimization pass.
 

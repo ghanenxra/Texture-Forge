@@ -24,3 +24,8 @@ Lower layers must never `#include` headers from higher layers:
 ## Concurrency & Ownership Model
 - **Main / UI Thread**: Pumps Win32 + `WM_POINTER` events, executes `cimgui` frame, drives swapchain present with a 3-frame fence ring (`TF_RHI_FRAMES_IN_FLIGHT = 3`).
 - **Worker Pool (`tf_job_sys`)**: Fixed array of up to 64 `CreateThread` workers consuming from a cacheline-padded bounded Vyukov MPMC `stdatomic` ring queue (`SRWLOCK` + `CONDITION_VARIABLE` wakeup). Job callers own `user_data` through `tf_job_wait(sys, counter)`.
+
+## Scene Mesh Foundation
+- `tf_scene_create_uv_sphere` builds an indexed CPU mesh from a `tf_scene_sphere_desc`. Radius and latitude/longitude segment counts are explicit inputs, so preview quality can be chosen by the caller without hidden global settings.
+- Each vertex stores position, unit normal, and UV coordinates. Longitude seam vertices are duplicated so both sides of the sphere can use the full `[0, 1]` texture range; pole fans avoid degenerate pole quads.
+- Mesh buffers are allocated through the scene allocator. New mesh data is built before replacing the current mesh, so invalid parameters or allocation failure preserve the existing scene.

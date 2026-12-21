@@ -23,3 +23,4 @@
 | 19 | OpenGL/D3D12 shader load/compile/reflection validity | `rhi.embedded_bin2c_and_dxc_reflection_match_c_abi` | **Done (M0)** |
 | 20 | 3D PBR lighting shader & camera state sanity | `scene.pbr_ibl_sanity` | Scheduled (M5) |
 | 21 | Deterministic hashing & allocator/ABI safety checks | `core.deterministic_hash_and_crc32`, `core.allocators_arena_pool_freelist`, `rhi.c_abi_struct_return_wrappers_on_warp`, `core.simd_math_row_major_and_dispatch`, `core.mpmc_job_system_executes_all_jobs` | **Done (M0)** |
+| 22 | Configurable CPU UV-sphere mesh counts, normals, and index bounds | `scene.configurable_uv_sphere_mesh` | **Done (M0)** |

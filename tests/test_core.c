@@ -5,6 +5,7 @@
 #include "core/tf_mem.h"
 #include "core/tf_result.h"
 #include "core/tf_str.h"
+#include "scene/tf_scene.h"
 #include "utest.h"
 
 #include <math.h>
@@ -39,6 +40,42 @@ UTEST(core, checked_overflow_arithmetic) {
     ASSERT_EQ(tf_align_up_sz(19u, 16u, &out), TF_OK);
     ASSERT_EQ(out, (size_t)32u);
     ASSERT_EQ(tf_align_up_sz(10u, 3u, &out), TF_ERR_INVALID_ARG);
+}
+
+UTEST(scene, configurable_uv_sphere_mesh) {
+    tf_scene scene = {0};
+    ASSERT_EQ(tf_scene_init(&scene), TF_OK);
+
+    const tf_scene_sphere_desc desc = {
+        .radius = 2.0f,
+        .longitude_segments = 16u,
+        .latitude_segments = 8u,
+    };
+    ASSERT_EQ(tf_scene_create_uv_sphere(&scene, &desc), TF_OK);
+    ASSERT_EQ(scene.vertex_count, 121u);
+    ASSERT_EQ(scene.index_count, 672u);
+    ASSERT_NEAR(scene.vertices[0].position.y, 2.0f, 1.0e-6f);
+    ASSERT_NEAR(scene.vertices[0].normal.y, 1.0f, 1.0e-6f);
+
+    for (uint32_t i = 0u; i < scene.index_count; ++i) {
+        ASSERT_TRUE(scene.indices[i] < scene.vertex_count);
+    }
+    for (uint32_t i = 0u; i < scene.vertex_count; ++i) {
+        const tf_vec3 normal = scene.vertices[i].normal;
+        const float len_sq =
+            (normal.x * normal.x) + (normal.y * normal.y) + (normal.z * normal.z);
+        ASSERT_NEAR(len_sq, 1.0f, 1.0e-5f);
+    }
+
+    const tf_scene_sphere_desc invalid = {.radius = 1.0f,
+                                           .longitude_segments = 2u,
+                                           .latitude_segments = 8u};
+    ASSERT_EQ(tf_scene_create_uv_sphere(&scene, &invalid), TF_ERR_INVALID_ARG);
+    ASSERT_EQ(scene.vertex_count, 121u);
+    ASSERT_EQ(scene.index_count, 672u);
+
+    tf_scene_shutdown(&scene);
+    ASSERT_TRUE(scene.vertices == NULL && scene.indices == NULL);
 }
 
 UTEST(core, allocators_arena_pool_freelist) {

@@ -15,19 +15,27 @@
 #include "ui/tf_ui.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 static bool parse_u64_strict(const char* s, uint64_t* out) {
     if (!s || s[0] == '\0' || !out) {
         return false;
     }
-    char* endp = NULL;
-    const unsigned long long val = strtoull(s, &endp, 10);
-    if (!endp || *endp != '\0') {
-        return false;
+
+    uint64_t value = 0u;
+    for (const unsigned char* digit = (const unsigned char*)s; *digit != '\0'; ++digit) {
+        if (*digit < (unsigned char)'0' || *digit > (unsigned char)'9') {
+            return false;
+        }
+
+        const uint64_t next = (uint64_t)(*digit - (unsigned char)'0');
+        if (value > (UINT64_MAX - next) / 10u) {
+            return false;
+        }
+        value = (value * 10u) + next;
     }
-    *out = (uint64_t)val;
+
+    *out = value;
     return true;
 }
 
@@ -37,6 +45,10 @@ tf_launch_options tf_app_parse_launch_options(int argc, const char* const* argv)
 #ifndef NDEBUG
     opts.debug_layer = true;
 #endif
+    if (!argv || argc <= 0) {
+        return opts;
+    }
+
     for (int i = 0; i < argc; ++i) {
         const char* arg = argv[i];
         if (!arg) {

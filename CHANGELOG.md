@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Configurable 3D Sphere Mesh (`src/scene/`)**: Added a CPU UV-sphere generator with configurable radius and longitude/latitude resolution, seam-aware UVs, unit normals, indexed triangles, checked allocation sizing, and safe replacement/cleanup. This provides a reusable primitive for the future PBR viewport.
+
 ### Added (M0 — Pure C17 Rewrite, C/HLSL ABI, bin2c & `cimgui` DX12 Host)
 - **Strict Pure C17 Build & Policy**: Replaced earlier C++20 code on `main` (preserved on `origin/legacy-cpp20`) with ISO **C17** (`/std:c17 /TC /W4 /WX /sdl /analyze` + `clang-cl` preset & libFuzzer/UBSan CI smoke check) enforced by `tools/check-no-cpp.ps1`.
 - **Vendored `third_party/` Isolation**: Pinned `cimgui` (`docking_inter`) + `imgui` behind pure-C `tf_cimgui_dx12.h` inside `third_party/`, alongside pure-C `utest.h`, `stb`, `lodepng` (C89 `.c` mode), `cgltf`, `fast_obj`, and `cJSON`.

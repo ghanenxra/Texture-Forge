@@ -4,9 +4,8 @@
 #include <math.h>
 #include <string.h>
 
-static tf_scene_vertex make_sphere_vertex(float radius, float theta, float phi,
-                                          uint32_t longitude, uint32_t latitude,
-                                          uint32_t longitude_segments,
+static tf_scene_vertex make_sphere_vertex(float radius, float theta, float phi, uint32_t longitude,
+                                          uint32_t latitude, uint32_t longitude_segments,
                                           uint32_t latitude_segments) {
     const float sin_theta = sinf(theta);
     const float nx = sin_theta * cosf(phi);
@@ -30,8 +29,8 @@ tf_result tf_scene_init(tf_scene* scene) {
     return TF_OK;
 }
 
-TF_NODISCARD tf_result tf_scene_create_uv_sphere(tf_scene* scene,
-                                                 const tf_scene_sphere_desc* desc) {
+TF_NODISCARD tf_result tf_scene_create_uv_sphere(
+    tf_scene* scene, const tf_scene_sphere_desc* desc) {
     if (!scene || !scene->alloc || !desc || !(desc->radius > 0.0f) || desc->radius > FLT_MAX ||
         desc->longitude_segments < 3u || desc->latitude_segments < 2u) {
         TF_FAIL(TF_ERR_INVALID_ARG,
@@ -78,9 +77,9 @@ TF_NODISCARD tf_result tf_scene_create_uv_sphere(tf_scene* scene,
         const uint32_t ring_base = 1u + (lat - 1u) * ring_stride_u32;
         for (uint32_t lon = 0u; lon <= desc->longitude_segments; ++lon) {
             const float phi = 2.0f * pi * (float)lon / (float)desc->longitude_segments;
-            vertices[ring_base + lon] = make_sphere_vertex(desc->radius, theta, phi, lon, lat,
-                                                            desc->longitude_segments,
-                                                            desc->latitude_segments);
+            vertices[ring_base + lon] =
+                make_sphere_vertex(desc->radius, theta, phi, lon, lat, desc->longitude_segments,
+                                   desc->latitude_segments);
         }
     }
     const uint32_t bottom_index = (uint32_t)(vertex_count - 1u);
